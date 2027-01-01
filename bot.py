@@ -44,8 +44,11 @@ class Venue:
         req = urllib.request.Request(self.api_base + path, method=method,
             data=json.dumps(body).encode() if body is not None else None,
             headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.key}"})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return json.loads(r.read())
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"API {method} {path} HTTP {e.code}: {e.read().decode(errors='replace')[:300]}") from None
     def account(self): return self._call("GET", "/v1/account")
     def positions(self): return self._call("GET", "/v1/positions")
     def cancel(self, order_id): return self._call("DELETE", f"/v1/orders/{order_id}")
@@ -109,7 +112,10 @@ def run_once(venue, day_open_equity=None):
     intents = order_intents(targets, acct)
     print("targets", targets, "intents", intents)
     for symbol, delta in intents:
-        print("order result", json.dumps(venue.place(symbol, delta, acct.equity, prices[symbol]))[:300])
+        try:
+            print("order result", json.dumps(venue.place(symbol, delta, acct.equity, prices[symbol]))[:300])
+        except Exception as exc:
+            print("order failed", symbol, delta, exc)
     return intents
 
 def place_binding(venue, handle, account_id, agent_id, out_path="PREDICTED.json"):
